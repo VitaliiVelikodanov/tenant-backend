@@ -1,0 +1,100 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(uuid())
+  brandId   String   @db.Uuid
+  email     String
+  passwordHash String
+  status    UserStatus @default(ACTIVE)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  sessions Session[]
+
+  @@unique([brandId, email])
+  @@index([brandId])
+}
+
+enum UserStatus {
+  ACTIVE
+  DISABLED
+}
+
+model Session {
+  id                String   @id @default(uuid())
+  userId            String
+  brandId           String   @db.Uuid
+  refreshTokenHash  String
+  userAgent         String?
+  ipAddress         String?
+  expiresAt         DateTime
+  revokedAt         DateTime?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([brandId])
+  @@index([expiresAt])
+}
+
+model RawEvent {
+  id              String   @id @default(uuid())
+  brandId         String   @db.Uuid
+  providerType    ProviderType
+  provider        String
+  externalEventId String
+  payload         Json
+  headers         Json?
+  receivedAt      DateTime @default(now())
+  createdAt       DateTime @default(now())
+  correlationId   String?
+
+  idempotencyKeys IdempotencyKey[]
+
+  @@unique([brandId, providerType, provider, externalEventId])
+  @@index([brandId])
+  @@index([correlationId])
+}
+
+enum ProviderType {
+  PSP
+  GSP
+}
+
+model IdempotencyKey {
+  id          String   @id @default(uuid())
+  brandId     String   @db.Uuid
+  scope       String
+  key         String
+  status      IdempotencyStatus @default(PROCESSING)
+  rawEventId  String?
+  firstSeenAt DateTime @default(now())
+  completedAt DateTime?
+  updatedAt   DateTime @updatedAt
+  responseCode Int?
+  responseBody Json?
+  errorCode   String?
+
+  rawEvent RawEvent? @relation(fields: [rawEventId], references: [id], onDelete: SetNull)
+
+  @@unique([brandId, scope, key])
+  @@index([brandId])
+}
+
+enum IdempotencyStatus {
+  PROCESSING
+  COMPLETED
+  FAILED
+}
